@@ -3,10 +3,10 @@
  *
  * Die Tapo-Kamera haengt nur im Stall-LAN; go2rtc auf dem Stall-Rechner macht
  * daraus HLS. Eine kleine Absicherung (bridge/fern-proxy.py) ist per
- * `tailscale funnel` oeffentlich erreichbar, laesst NUR das HLS der Stallwache
- * durch und verlangt einen geheimen Schluessel. Diese App holt das HLS
- * serverseitig mit dem Schluessel und reicht es hinter dem App-Login weiter –
- * der Browser sieht weder Schluessel noch Stall-Adresse.
+ * `tailscale funnel` oeffentlich erreichbar, laesst nur HLS-Streams einer
+ * festen Kameraliste durch und verlangt einen geheimen Schluessel. Diese App
+ * holt das HLS serverseitig mit dem Schluessel und reicht es hinter dem
+ * App-Login weiter – der Browser sieht weder Schluessel noch Stall-Adresse.
  *
  * Env (serverseitig, nie NEXT_PUBLIC):
  *   STALLWACHE_FERN_URL    https://<geraet>.<tailnet>.ts.net:8443
@@ -38,7 +38,7 @@ export const KI_ANSICHT_PFAD = "ki-kaesten";
 /** Erlaubte Pfade (relativ zu /api/) und ihre Query-Parameter – Spiegel von
  *  ERLAUBT und KI_ANSICHT_PFAD in bridge/fern-proxy.py. */
 const ERLAUBT: Record<string, readonly string[]> = {
-  "stream.m3u8": [],
+  "stream.m3u8": ["src"],
   "hls/playlist.m3u8": ["id"],
   "hls/segment.ts": ["id", "n"],
   "hls/init.mp4": ["id"],
@@ -47,12 +47,20 @@ const ERLAUBT: Record<string, readonly string[]> = {
 };
 
 const PARAMETER_WERT = /^[A-Za-z0-9_-]{1,64}$/;
+const FERN_KAMERAS = new Set([
+  "stallwache",
+  "futterwache",
+  "abkalbebox",
+  "weidewache",
+  "melkstand_eingang",
+  "stallwache_lela",
+]);
 
 /**
  * Baut aus dem angefragten Pfad die Ziel-URL am Stall – oder null, wenn der
- * Pfad nicht erlaubt ist. Die Quelle (`src`) setzt immer der Server, nie der
- * Browser: Ueber diesen Weg ist ausschliesslich die Stallwache abrufbar, nie
- * die go2rtc-API (die u. a. Befehle auf dem Stall-Rechner ausfuehren kann).
+ * Pfad nicht erlaubt ist. Die Stream-Quelle wird gegen eine feste Allowlist
+ * geprueft; ohne `src` wird die HD-Stallwache verwendet. Nie wird die
+ * go2rtc-API freigegeben (die u. a. Befehle auf dem Stall-Rechner ausfuehren kann).
  */
 export function fernZiel(
   basis: string,
@@ -63,7 +71,9 @@ export function fernZiel(
   if (!erlaubteParameter) return null;
   const ziel = new URL(`/api/${pfad}`, basis);
   if (pfad === "stream.m3u8") {
-    ziel.searchParams.set("src", "stallwache_sd");
+    const quelle = query.get("src") ?? "stallwache";
+    if (!FERN_KAMERAS.has(quelle)) return null;
+    ziel.searchParams.set("src", quelle);
   }
   for (const p of erlaubteParameter) {
     const wert = query.get(p);

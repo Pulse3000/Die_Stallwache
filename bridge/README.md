@@ -18,7 +18,8 @@ Tailnet erreichbar. Einen Cloudflare-Tunnel gibt es nicht mehr.
 ## Wann welche Wahl?
 
 - **go2rtc (Default):** Einziger Weg mit Fernzugriff (`fern-proxy.py`).
-  Empfohlen für alle Betriebe.
+  Empfohlen für alle Betriebe. Der Proxy stellt die HD-Streams der explizit
+  freigegebenen Kameras bereit.
 - **MediaMTX:** Nur wenn go2rtc mit deiner Kamera nicht zurechtkommt. Ohne
   Fernzugriff, also nur im LAN/Tailnet nutzbar und nicht am Gerät erprobt.
 
@@ -81,10 +82,11 @@ Handy ──(Login)──▶ Webapp (Vercel) ──Token──▶ Funnel ──�
 ```
 
 * **`fern-proxy.py`** (nur Python-Standardbibliothek) ist das Einzige, was
-  öffentlich wird. Es lässt nur das HLS der Stallwache durch (SD-Stream, Quelle
-  fest eingestellt), verlangt den geheimen Header `x-stallwache-token` und
-  antwortet sonst 403/404. go2rtc selbst bleibt im Tailnet: seine API könnte
-  Befehle auf dem Stall-Rechner ausführen und darf nie ins Netz.
+  öffentlich wird. Es lässt HLS nur für die explizit freigegebenen Kameras
+  durch (ohne Quelle standardmäßig Stallwache HD), verlangt den geheimen
+  Header `x-stallwache-token` und antwortet sonst 403/404. go2rtc selbst
+  bleibt im Tailnet: seine API könnte Befehle auf dem Stall-Rechner ausführen
+  und darf nie ins Netz.
 * **Webapp** (`lib/fern.ts`, `/api/stallwache/fern/…`): holt das HLS mit dem
   Schlüssel und reicht es hinter dem App-Login weiter. Ohne aktiven Login
   (`STALLBLICK_PASSWORT`) verweigert sie den Dienst (fail-closed). Ist der

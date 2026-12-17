@@ -6,14 +6,14 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Reicht das Stallwache-HLS vom Stall-Rechner durch (siehe lib/fern.ts).
+ * Reicht freigegebene HLS-Streams vom Stall-Rechner durch (siehe lib/fern.ts).
  *
  * Liegt hinter dem App-Login (middleware.ts). Zusaetzlich verweigert die
  * Route selbst den Dienst, solange der Login nicht aktiv ist (fail-closed),
  * und prueft die Sitzung selbst: Das Stallbild darf nie ohne Anmeldung
  * erreichbar sein, auch nicht durch eine vergessene Umgebungsvariable oder
- * einen Pfad, den der Matcher der Middleware auslaesst (statische Bilder). Erlaubt sind nur die HLS-Pfade der
- * Stallwache und die KI-Kaesten, alles andere ist 404.
+ * einen Pfad, den der Matcher der Middleware auslaesst (statische Bilder).
+ * Erlaubt sind nur HLS-Pfade der freigegebenen Kameras und die KI-Kaesten.
  *
  * KI-Kaesten: 404 vom Stall-Rechner heisst „keine aktuellen Erkennungen"
  * und bleibt 404 (die Kachel zeigt dann den Hinweis statt „Fernzugriff

@@ -1,7 +1,7 @@
 /**
  * Tests des Stallwache-Fernzugriffs (`lib/fern.ts`).
  *
- * Sie sichern ab, dass ueber die Durchleitung nur das Stallwache-HLS
+ * Sie sichern ab, dass ueber die Durchleitung nur erlaubte Kamera-HLS-Streams
  * erreichbar ist – nie die go2rtc-API (die u. a. Befehle auf dem Stall-Rechner
  * ausfuehren koennte) –, dass das Manifest den Browser an diese App bindet und
  * dass ein gescheiterter Abruf seine Ursache nennt, ohne die Stall-Adresse
@@ -25,15 +25,34 @@ import {
 const BASIS = "https://stall.example.ts.net:8443";
 const q = (s: string) => new URLSearchParams(s);
 
-test("Einstieg erzwingt die Quelle stallwache_sd, auch gegen src=...", () => {
+test("Stream-Quelle wird erlaubt geprueft und faellt auf die HD-Stallwache zurueck", () => {
   assert.equal(
-    fernZiel(BASIS, "stream.m3u8", q("src=rollei")),
-    `${BASIS}/api/stream.m3u8?src=stallwache_sd`,
+    fernZiel(BASIS, "stream.m3u8", q("src=futterwache")),
+    `${BASIS}/api/stream.m3u8?src=futterwache`,
   );
   assert.equal(
     fernZiel(BASIS, "stream.m3u8", q("")),
-    `${BASIS}/api/stream.m3u8?src=stallwache_sd`,
+    `${BASIS}/api/stream.m3u8?src=stallwache`,
   );
+  for (const quelle of [
+    "stallwache",
+    "futterwache",
+    "abkalbebox",
+    "weidewache",
+    "melkstand_eingang",
+    "stallwache_lela",
+  ]) {
+    assert.equal(
+      fernZiel(BASIS, "stream.m3u8", new URLSearchParams({ src: quelle })),
+      `${BASIS}/api/stream.m3u8?src=${quelle}`,
+    );
+  }
+  for (const quelle of ["stallwache_sd", "rollei", "../config", ""]) {
+    assert.equal(
+      fernZiel(BASIS, "stream.m3u8", new URLSearchParams({ src: quelle })),
+      null,
+    );
+  }
 });
 
 test("HLS-Folgeabrufe behalten nur erlaubte Parameter", () => {
@@ -76,7 +95,7 @@ test("Parameterwerte mit Sonderzeichen werden abgelehnt", () => {
 });
 
 test("Manifest: relative und absolute Pfade laufen ueber diese App", () => {
-  const url = `${BASIS}/api/stream.m3u8?src=stallwache_sd`;
+  const url = `${BASIS}/api/stream.m3u8?src=stallwache`;
   const roh = [
     "#EXTM3U",
     "#EXT-X-STREAM-INF:BANDWIDTH=900000",

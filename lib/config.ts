@@ -6,8 +6,9 @@
  * aussen kommt die Stallwache ueber den Fernzugriff (lib/fern.ts: Tailscale
  * Funnel -> fern-proxy.py mit Token). Die App spricht nie direkt mit den
  * Kameras, keine Zugangsdaten im Frontend.
- * Tuya-faehige Kameras (siehe CameraConfig.tuyaFaehig) laufen stattdessen
- * primaer ueber die Tuya-Cloud, mit der Bridge nur als Fallback.
+ * Tuya-faehige Kameras (siehe CameraConfig.tuyaFaehig) laufen ohne Fernzugriff
+ * primaer ueber die Tuya-Cloud, mit der Bridge nur als Fallback. Ist der
+ * Fernzugriff aktiviert, werden alle Dashboard-Kameras darueber abgespielt.
  *
  * Bridge-Wahl (siehe /bridge/README.md fuer die Entscheidungshilfe):
  *   go2rtc   (Default) – eigene JSON-API fuer WebRTC, integriertes
@@ -25,6 +26,7 @@
  *   NEXT_PUBLIC_STREAM_NAME_2  Stream/Pfad der Futterwache (Default: "futterwache")
  *   NEXT_PUBLIC_STREAM_NAME_3  Stream/Pfad der Abkalbebox  (Default: "abkalbebox")
  *   NEXT_PUBLIC_STREAM_NAME_4  Stream/Pfad der Weidewache  (Default: "weidewache")
+ *   NEXT_PUBLIC_STREAM_NAME_5  Stream/Pfad der Stallwache LELA (Default: "stallwache_lela")
  *   NEXT_PUBLIC_STALLWACHE_TUYA  "1" = Hauptkamera ueber die Tuya-Cloud
  *                                (Betrieb ganz ohne Bridge moeglich)
  *
@@ -62,7 +64,8 @@ export type CameraId =
   | "stallwache"
   | "futterwache"
   | "abkalbebox"
-  | "weidewache";
+  | "weidewache"
+  | "stallwache_lela";
 
 /**
  * Kamera-State laut State-Modell: online | offline | laedt | instabil |
@@ -155,6 +158,14 @@ export const CAMERAS: readonly CameraConfig[] = [
     tuyaFaehig: WEIDEWACHE_TUYA,
     tuyaEndpoint: "/api/weidewache/stream",
   },
+  {
+    id: "stallwache_lela",
+    name: "Stallwache LELA",
+    streamName: process.env.NEXT_PUBLIC_STREAM_NAME_5?.trim() || "stallwache_lela",
+    ort: "Stall (PTZ)",
+    tuyaFaehig: false,
+    tuyaEndpoint: "",
+  },
 ];
 
 export function cameraById(id: CameraId): CameraConfig {
@@ -177,6 +188,11 @@ export function hlsUrl(streamName: string): string {
   return BRIDGE_TYPE === "mediamtx"
     ? `${BRIDGE_URL}/${encodeURIComponent(streamName)}/index.m3u8`
     : `${BRIDGE_URL}/api/stream.m3u8?src=${encodeURIComponent(streamName)}`;
+}
+
+/** HLS-Stream ueber den serverseitig geschuetzten Fernzugriff. */
+export function fernHlsUrl(cameraId: CameraId): string {
+  return `/api/stallwache/fern/stream.m3u8?src=${encodeURIComponent(cameraId)}`;
 }
 
 /**

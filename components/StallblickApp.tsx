@@ -69,7 +69,7 @@ function jetzt(): string {
 export default function StallblickApp() {
   const [einstellungen] = useEinstellungen();
 
-  // View-State: hauptkamera = Stallwache (Default) | Futterwache
+  // View-State: hauptkamera = aktuell gewaehlte Dashboard-Kamera.
   const [hauptkamera, setHauptkamera] = useState<CameraId>("stallwache");
   const [vollbild, setVollbild] = useState(false);
   // KI-Kaesten auf dem Livebild der Stallwache (docs/ki-ansicht-spezifikation.md):
@@ -89,12 +89,14 @@ export default function StallblickApp() {
 
   // Aus CAMERAS ableiten statt auflisten: eine neue Kamera in lib/config.ts
   // soll nicht daran scheitern, dass hier ein Eintrag fehlt. Eine Kamera
-  // startet als "laedt", wenn sie ueberhaupt eine Quelle hat: Bridge ODER
-  // Tuya-Cloud. Ein Hof ohne Bridge, dessen Kameras ueber Tuya laufen, darf
-  // nicht faelschlich mit lauter Offline-Kacheln begruessen.
+  // startet als "laedt", wenn sie ueberhaupt eine Quelle hat: Fernzugriff,
+  // Bridge oder Tuya-Cloud.
   const [camStates, setCamStates] = useState<Record<CameraId, CameraState>>(() =>
     Object.fromEntries(
-      CAMERAS.map((c) => [c.id, isConfigured || c.tuyaFaehig ? "laedt" : "offline"]),
+      CAMERAS.map((c) => [
+        c.id,
+        isConfigured || c.tuyaFaehig || STALLWACHE_FERN ? "laedt" : "offline",
+      ]),
     ) as Record<CameraId, CameraState>,
   );
 
@@ -403,8 +405,7 @@ export default function StallblickApp() {
         {/* 4 · Statusblock – kompakt, unabhaengig vom Videostream */}
         <section
           aria-label="Status"
-          // Zwei Spalten: bei vier Kameras ein sauberes 2x2 auf dem Handy,
-          // statt vier gequetschter Namen nebeneinander.
+          // Zwei Spalten halten die Kamera-Statuskacheln auf dem Handy lesbar.
           className="order-4 grid grid-cols-2 gap-2"
         >
           {CAMERAS.map((cam) => (

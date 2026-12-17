@@ -11,6 +11,7 @@ import {
   snapshotSupported,
   snapshotUrl,
   STALLWACHE_FERN,
+  fernHlsUrl,
   webrtcUrl,
 } from "@/lib/config";
 import { hlsLiveConfig, passeLatenzGrenzeAn } from "@/lib/hls-live";
@@ -67,7 +68,13 @@ const pingStand = (id: CameraConfig["id"]): PingStand =>
  *                      ein leichtes HEAD-Status-Polling (kein Videodecode)
  *                      plus ruhiger Platzhalter statt Thumbnail.
  *
- * Quelle Tuya-Cloud (camera.tuyaFaehig, z.B. Futterwache/Abkalbebox):
+ * Fernzugriff (STALLWACHE_FERN):
+ *   Rolle "haupt"    → HLS ueber die serverseitig geschuetzte Route, mit
+ *                      camera.id als freigegebener Quelle.
+ *   Rolle "vorschau" → leichtes HEAD-Polling; der Fernzugriff gibt bewusst
+ *                      keine Einzelbilder aus.
+ *
+ * Quelle Tuya-Cloud (camera.tuyaFaehig, wenn Fernzugriff aus ist):
  *   Rolle "haupt"    → HLS-URL von camera.tuyaEndpoint; bei 503/Fehler
  *                      automatischer Fallback auf die Bridge. Tuya-URLs
  *                      laufen ab → bei fatalem HLS-Fehler wird eine frische
@@ -100,7 +107,7 @@ export default function CameraStream({
   // Tuya fehlgeschlagen -> fuer diese Haupt-Session auf die Bridge bleiben.
   const tuyaAufgegebenRef = useRef(false);
 
-  const istTuya = camera.tuyaFaehig;
+  const istTuya = camera.tuyaFaehig && !STALLWACHE_FERN;
 
   const [videoLive, setVideoLive] = useState(false);
   const [snapSrc, setSnapSrc] = useState<string | null>(null);
@@ -197,7 +204,7 @@ export default function CameraStream({
     };
 
     // Kamera ist bedienbar, wenn Bridge konfiguriert ODER Tuya moeglich ist.
-    if (!isConfigured && !istTuya) {
+    if (!isConfigured && !istTuya && !STALLWACHE_FERN) {
       report("offline");
       return () => {
         aus = true;
@@ -218,7 +225,31 @@ export default function CameraStream({
 
     if (role === "vorschau") {
       teardownLive();
-      if (isConfigured && snapshotSupported) {
+      if (STALLWACHE_FERN) {
+        // Der Fernzugriff erlaubt HLS, aber bewusst kein frame.jpeg.
+        const pingen = async () => {
+          if (aus) return;
+          try {
+            const res = await fetch(fernHlsUrl(camera.id), {
+              method: "HEAD",
+              cache: "no-store",
+            });
+            report(res.ok ? "online" : "offline");
+          } catch {
+            report("offline");
+          } finally {
+            if (!aus) {
+              timerRef.current = setTimeout(
+                pingen,
+                stateRef.current === "online"
+                  ? PREVIEW_INTERVAL_OK
+                  : PREVIEW_INTERVAL_ERR,
+              );
+            }
+          }
+        };
+        void pingen();
+      } else if (isConfigured && snapshotSupported) {
         // ---- Vorschau via go2rtc-Snapshot ----
         const poll = () => {
           if (aus) return;
@@ -381,6 +412,8 @@ export default function CameraStream({
     };
 
     const startHls = () => playHlsUrl(hlsUrl(camera.streamName), scheduleReconnect);
+    const startFernHls = () =>
+      playHlsUrl(fernHlsUrl(camera.id), scheduleReconnect);
 
     /** WebRTC-Verbindungsaufbau ueber die konfigurierte Bridge (go2rtc oder MediaMTX/WHEP). */
     const startBridgeWebrtc = async () => {
@@ -509,7 +542,8 @@ export default function CameraStream({
     function connect() {
       teardownLive();
       report(wasLiveRef.current ? "instabil" : "laedt");
-      if (istTuya && !tuyaAufgegebenRef.current) void startTuya();
+      if (STALLWACHE_FERN) void startFernHls();
+      else if (istTuya && !tuyaAufgegebenRef.current) void startTuya();
       else void startBridgeWebrtc();
     }
 
@@ -554,7 +588,7 @@ export default function CameraStream({
   };
 
   const zeigeVorschauPlatzhalter =
-    role === "vorschau" && isConfigured && !snapshotSupported;
+    role === "vorschau" && isConfigured && !snapshotSupported && !STALLWACHE_FERN;
 
   return (
     <div className="absolute inset-0 bg-black">
@@ -582,7 +616,7 @@ export default function CameraStream({
         }`}
       />
       {/* Kein Bildweg eingerichtet (weder Fernzugriff/Tuya noch Bridge) */}
-      {!isConfigured && !istTuya && (
+      {!isConfigured && !istTuya && !STALLWACHE_FERN && (
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-950 p-4">
           <p className="max-w-xs text-center text-xs text-white/60">
             Noch kein Livebild eingerichtet – das Bild der {camera.name} kommt
@@ -601,15 +635,16 @@ export default function CameraStream({
         </div>
       )}
       {/* Tuya-Kamera ohne Bridge: ruhiger Hinweis, solange kein Livebild steht */}
-      {istTuya && !isConfigured && !videoLive && !snapVisible && (
+      {(istTuya || STALLWACHE_FERN) &&
+        (!isConfigured || STALLWACHE_FERN) &&
+        !videoLive &&
+        !snapVisible && (
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-950 p-4">
           <p className="max-w-xs text-center text-xs text-white/60">
-            {role === "haupt"
-              ? `${camera.name} über ${
-                  camera.id === "stallwache" && STALLWACHE_FERN
-                    ? "den Fernzugriff"
-                    : "Tuya-Cloud"
-                } – verbinde…`
+            {role === "haupt" && STALLWACHE_FERN
+              ? `${camera.name} über den Fernzugriff – verbinde…`
+              : role === "haupt"
+              ? `${camera.name} über die Tuya-Cloud – verbinde…`
               : `${camera.name} · Vorschau`}
           </p>
         </div>

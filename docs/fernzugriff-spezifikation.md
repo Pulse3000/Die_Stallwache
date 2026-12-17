@@ -1,10 +1,9 @@
 # Fernzugriff: Tailscale statt Cloudflare
 
 Stand: 15.10.2026, §5.2 am 22.10.2026, §5.3 am 20.10.2026 · Entscheidung des Betreibers: „remove cloudflare, change to
-tailscale". Das Dokument legt fest, wie das Livebild der Stallwache von
-außerhalb des Stall-LANs erreichbar ist. Die Tuya-Kameras (Futterwache,
-Abkalbebox, Weidewache) laufen über die Tuya-Cloud und sind davon nicht
-berührt.
+tailscale". Der Fernzugriff liefert die HD-Livebilder aller Dashboard-Kameras
+über den Stall-Rechner aus; die Serverroute hält Token und Stall-Adresse vom
+Browser fern.
 
 ## 1. Grundsatz
 
@@ -15,9 +14,9 @@ berührt.
    ```
 
    - `bridge/fern-proxy.py` ist das Einzige, was öffentlich erreichbar ist.
-   - Er lässt nur das HLS der Stallwache durch (SD-Stream) und verlangt den Header `x-stallwache-token`. Alles andere beantwortet er mit 403 oder 404.
+   - Er lässt nur HLS und die feste Quellliste `stallwache`, `futterwache`, `abkalbebox`, `weidewache`, `melkstand_eingang` und `stallwache_lela` durch und verlangt den Header `x-stallwache-token`. Ohne `src` wird `stallwache` (HD) verwendet. Alles andere beantwortet er mit 403 oder 404.
    - Einzige Ausnahme von „nur HLS“: `GET /api/ki-kaesten`, Kästen und Kuh-Nummern der letzten Analyse des Edge-Agenten als kleines JSON (keine Bilder). Der Proxy liest es aus einer festen Datei im RAM (nicht über go2rtc), nur mit Token, nur frisch und höchstens 64 KB groß ([`ki-ansicht-spezifikation.md`](./ki-ansicht-spezifikation.md)).
-   - Die Webapp reicht das Bild nur hinter dem App-Login weiter (`lib/fern.ts`).
+   - Die Webapp reicht die Kamerastreams nur hinter dem App-Login weiter (`lib/fern.ts`). Vorschaubilder verwenden ein leichtes Status-Polling; `frame.jpeg` wird nicht durchgeleitet.
 2. **go2rtc ist nie öffentlich und hat einen Login.** Seine API kann Befehle auf dem Stall-Rechner ausführen. Sie bleibt im LAN bzw. Tailnet und bekommt keine CORS-Freigabe (`api.origin`).
    - Fehlendes CORS verhindert nur, dass eine fremde Webseite Antworten **liest**. „Einfache“ POST-Anfragen sendet der Browser trotzdem. Ohne Login könnte also jede Webseite, die ein Gerät im Stall-WLAN oder Tailnet öffnet, go2rtc beenden (`POST /api/exit`) oder das Kamerabild an einen fremden Server weiterleiten (`POST /api/streams?src=…&dst=…`). Belegt im go2rtc-Quelltext, `internal/api/api.go` bzw. `internal/streams/api.go`, und verletzt „Video verlässt den Hof nie“.
    - Deshalb gilt Login-Pflicht über `GO2RTC_API_USER`/`GO2RTC_API_PASS` in `bridge/.env` (Entscheidung des Betreibers, 15.10.2026). Anfragen vom Stall-Rechner selbst (`fern-proxy.py` über 127.0.0.1) brauchen keinen Login, weil `local_auth` aus ist.
@@ -100,7 +99,7 @@ Am realen Gerät (Beweispflicht, Betreiber + Orchestrator):
 5. Über Mobilfunk ohne Tailscale liefert `https://<gerät>.<tailnet>.ts.net:8443/api/stream.m3u8` die Antwort **403**. Der Funnel arbeitet also, und der Proxy sperrt Anfragen ohne Token.
 6. Eingeloggt liefert `GET /api/stallwache/stream` den Status `200 {"url":…,"typ":"hls"}`, und die Kachel zeigt das Livebild.
 7. Bei abgeschaltetem Funnel zeigt die Kachel den Verbindungs-Hinweis und es gibt keine Seitenfehler. Wird der Funnel wieder eingeschaltet, kommt das Bild ohne Neuladen zurück (mit leerer `NEXT_PUBLIC_BRIDGE_URL`). Das gilt auch für Safari/iOS (natives HLS): Ein Abbruch löst den erneuten Versuch aus.
-8. Mit leerer `NEXT_PUBLIC_BRIDGE_URL` und Datensparen an zeigt der Kopf kein „0 von 3 Kameras online“, solange die Kameras senden, und keine Kachel meldet ungeprüft „Online“ ([`vorschau-status-spezifikation.md`](./vorschau-status-spezifikation.md) §6).
+8. Mit leerer `NEXT_PUBLIC_BRIDGE_URL` und Datensparen an zeigt der Kopf bei fünf Kameras keinen falschen Ausfallstatus. Vorschau-Kacheln prüfen den Fern-HLS-Endpunkt leichtgewichtig und fordern kein `frame.jpeg` an.
 9. Mit gesetztem go2rtc-Login beantwortet go2rtc Anfragen aus dem LAN ohne Login mit **401**: `curl -s -o /dev/null -w '%{http_code}' http://<ip>:1984/api/streams`. Mit `-u BENUTZER:PASSWORT` kommt **200**. Der Fernzugriff (Kriterium 5/6) funktioniert unverändert.
 10. Der Edge-Agent bekommt bei gestörtem RTSP über den Snapshot-Fallback weiter Bilder. Im Log erscheint das Passwort nicht.
 
@@ -137,6 +136,6 @@ Am realen Gerät (Beweispflicht, Betreiber + Orchestrator):
       - Keine Zeile heißt: Der Abruf erreicht das Gerät nicht. Dann `sudo systemctl restart tailscaled`; Kandidat ist der Tailscale-Fehler tailscale/tailscale#21114.
    4. `fern-einrichten.sh` erneut ausführen. Der Selbsttest prüft Proxy, Kamerabild (Manifest), HTTPS am Gerät und den öffentlichen Namen. Bei leerem Manifest, HTTPS-Fehler (je nach curl-Fehlercode) und fehlendem öffentlichen Namen gibt er einen eigenen Hinweis. `HTTPS=403` belegt nur Zertifikat und Proxy am Gerät, nicht den Weg über das Funnel-Relay.
 3. **Diagnose (erledigt 20.10.2026).** `lib/fern.ts` nennt die Ursache eines gescheiterten Abrufs in der Fehlermeldung und im Vercel-Log, z. B. „Stall-Rechner nicht erreichbar – Name nicht auflösbar (ENOTFOUND)“. Unterschieden werden DNS, Zeitüberschreitung, abgelehnte bzw. abgebrochene Verbindung, Netz und TLS. Weitergegeben werden nur feste Texte und Fehlercodes, nie Hostname, IP oder Token. Die Oberfläche wertet weiter nur den Status 502 aus.
-4. **Funnel-Kontingente** (Bandbreite, Ports 443/8443/10000) setzt Tailscale. Für einen SD-HLS-Stream mit einem Zuschauer ist das unkritisch.
+4. **Funnel-Kontingente** (Bandbreite, Ports 443/8443/10000) setzt Tailscale. Die HD-HLS-Streams mehrerer Kameras beanspruchen mehr Bandbreite als der frühere SD-Stream; bei gleichzeitiger Nutzung mehrerer Live-Kacheln ist das Stall-Uplink-Kontingent zu beobachten.
 5. **go2rtc-Login nur wirksam, wenn gesetzt.** Bleiben `GO2RTC_API_USER`/`GO2RTC_API_PASS` leer, ist die API ohne Login (§1.2). Der Bereitschafts-Check kann das von außen nicht sehen. Kriterium 9 prüft es am Gerät.
 6. **Status der Vorschau-Kacheln** (erledigt mit #82): Ohne Bridge meldet eine ungeprüfte Vorschau „Ungeprüft“ statt „Lädt“ oder eines übernommenen „Online“, und der Kopf zeigt kein „0 von 3 Kameras online“ mehr, solange die Kameras senden. Regel: [`vorschau-status-spezifikation.md`](./vorschau-status-spezifikation.md).

@@ -10,11 +10,11 @@ Die App ist eine **installierbare PWA** (Android & iOS, „Zum Home-Bildschirm
 hinzufügen") mit fünf Bereichen: **Dashboard** (Livebild + letzte Alarme),
 **Alarme** (Aktivitätsprotokoll mit Bild-Replay), **Steuerung** (Tuya-Geräte
 + Freitext-/Sprachanfragen), **Analytik** (Verlauf, Tagesgang, Brunstrhythmus)
-und **Einstellungen** (Push, Datensparen, Kameras). Vier Kameras:
-**Stallwache** (Hauptkamera, WebRTC/HLS — wahlweise
-auch über die Tuya-Cloud) sowie **Futterwache**, **Abkalbebox** und
-**Weidewache** über die Tuya-Cloud — Rollenwechsel ohne Seiten-Neuaufbau,
-Vollbild, Snapshot. Dazu die **Powerwache**, eine Steckdose mit Stromzähler,
+und **Einstellungen** (Push, Datensparen, Kameras). Fünf Kameras:
+**Stallwache**, **Futterwache**, **Abkalbebox**, **Eingang Melkstand** und
+**Stallwache LELA**. Mit aktiviertem Fernzugriff laufen alle fünf über
+go2rtc-HLS; Rollenwechsel ohne Seiten-Neuaufbau, Vollbild und Snapshot. Dazu
+die **Powerwache**, eine Steckdose mit Stromzähler,
 in der Steuerung. Ein gemeinsames Passwort schützt die ganze App
 (`STALLBLICK_PASSWORT`). Unter **`/wache`** liegt weiterhin die Detailsicht
 auf Erkennungslogik und Systemmeldungen.
@@ -158,7 +158,7 @@ Tapo TCA72 ──RTSP──▶ go2rtc ──▶ fern-proxy.py (Token) ──▶ 
 * Die **Bridge** (go2rtc, im Stall-LAN) wandelt RTSP in browser-taugliches
   **HLS** bzw. **WebRTC** um. Sie ist **nie öffentlich**, denn ihre API kann
   Befehle auf dem Stall-Rechner ausführen.
-* **`fern-proxy.py`** gibt nur das HLS der Stallwache frei, und zwar nur mit
+* **`fern-proxy.py`** gibt HLS nur für eine feste Kameraliste frei und nur mit
   geheimem Token. **Tailscale Funnel** macht ihn auf Port 8443 per HTTPS
   erreichbar, ohne Portfreigabe am Router.
 * Die **Webapp** holt das Bild mit dem Token und zeigt es nur hinter dem
